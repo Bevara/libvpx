@@ -102,6 +102,28 @@ static Bool vpxdec_process_event(GF_Filter *filter, const GF_FilterEvent *evt)
 	}
 }
 
+/* A VP9 stream may name its matrix, which the container need not repeat. The
+ * numbers are those of ISO/IEC 23091-2, 2 being "unspecified". */
+static void vpxdec_set_colour(GF_VPxDecCtx *ctx, const vpx_image_t *img)
+{
+	u32 matrix;
+	switch (img->cs)
+	{
+	case VPX_CS_BT_601: matrix = 5; break;
+	case VPX_CS_BT_709: matrix = 1; break;
+	case VPX_CS_SMPTE_170: matrix = 6; break;
+	case VPX_CS_SMPTE_240: matrix = 7; break;
+	case VPX_CS_BT_2020: matrix = 9; break;
+	default: return;
+	}
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_MX, &PROP_UINT(matrix));
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_RANGE, &PROP_BOOL((img->range == VPX_CR_FULL_RANGE) ? GF_TRUE : GF_FALSE));
+	if (!gf_filter_pid_get_property(ctx->ipid, GF_PROP_PID_COLR_PRIMARIES))
+		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_PRIMARIES, &PROP_UINT(2));
+	if (!gf_filter_pid_get_property(ctx->ipid, GF_PROP_PID_COLR_TRANSFER))
+		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_TRANSFER, &PROP_UINT(2));
+}
+
 static void vpxdec_send_frame(GF_VPxDecCtx *ctx, const vpx_image_t *img, u64 cts)
 {
 	GF_FilterPacket *dst_pck;
@@ -122,6 +144,7 @@ static void vpxdec_send_frame(GF_VPxDecCtx *ctx, const vpx_image_t *img, u64 cts
 		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_WIDTH, &PROP_UINT(w));
 		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_HEIGHT, &PROP_UINT(h));
 		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_STRIDE, &PROP_UINT(w));
+		vpxdec_set_colour(ctx, img);
 	}
 
 	dst_pck = gf_filter_pck_new_alloc(ctx->opid, out_size, &output);
